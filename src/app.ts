@@ -9,14 +9,16 @@ import { pool } from './db/pool.js';
 import { redis } from './db/redis.js';
 import { evalRouter } from './modules/eval/eval.routes.js';
 import { ordersRouter } from './modules/orders/orders.routes.js';
+import { paymentsRouter } from './modules/payments/payments.routes.js';
 
 export function createApp() {
   const app = express();
 
   app.use(cors());
 
-  // IMPORTANT: In Phase 3, register POST /api/payments/webhook with express.raw()
-  // RIGHT HERE — before app.use(express.json()) — so HMAC verifies raw bytes!
+  // Register payment webhook with express.raw() BEFORE express.json()
+  // so HMAC-SHA256 verifies the exact raw request bytes.
+  app.use('/api/payments', express.raw({ type: 'application/json' }), paymentsRouter);
 
   app.use(express.json());
 

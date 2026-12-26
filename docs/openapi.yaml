@@ -74,3 +74,18 @@ paths:
           description: Status updated
         '409':
           description: Illegal transition or payment/rider precondition failed
+  /api/payments/webhook:
+    post:
+      summary: Signed payment provider webhook (HMAC-SHA256 over raw body)
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema:
+            type: string
+          description: "Format: t=<unix_seconds>,v1=<hex HMAC-SHA256(secret, '<t>.<raw_body>')>"
+      responses:
+        '200':
+          description: Processed or idempotent duplicate ignored
+        '401':
+          description: Missing, invalid, or expired signature
