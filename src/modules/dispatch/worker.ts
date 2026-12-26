@@ -1,3 +1,4 @@
+import { env } from "../../config/env.js";
 import { createRedisClient } from "../../db/redis.js";
 import {
   dispatchOrder,
@@ -5,12 +6,11 @@ import {
   sweepUnassignedReadyOrders,
 } from "./dispatch.service.js";
 
-const WORKER_CONCURRENCY = 6;
-const REAPER_INTERVAL_MS = 1500;
-const SWEEP_INTERVAL_MS = 4000;
-
 export function startDispatchWorker(): { stop: () => Promise<void> } {
-  const queueClients = Array.from({ length: WORKER_CONCURRENCY }, () => createRedisClient());
+  const queueClients = Array.from(
+    { length: env.DISPATCH_WORKER_CONCURRENCY },
+    () => createRedisClient(),
+  );
   let stopped = false;
   let reaping = false;
   let sweeping = false;
@@ -28,7 +28,10 @@ export function startDispatchWorker(): { stop: () => Promise<void> } {
     (async () => {
       while (!stopped) {
         try {
-          const result = await queueClient.brpop("dispatch:queue", 2);
+          const result = await queueClient.brpop(
+            "dispatch:queue",
+            env.DISPATCH_BRPOP_TIMEOUT_SEC,
+          );
           if (!result) continue;
           const orderId = result[1];
           await dispatchOrder(orderId);
@@ -53,7 +56,7 @@ export function startDispatchWorker(): { stop: () => Promise<void> } {
     } finally {
       reaping = false;
     }
-  }, REAPER_INTERVAL_MS);
+  }, env.DISPATCH_REAPER_MS);
   reaperTimer.unref();
 
   // Safety sweep for unassigned READY orders waiting for a rider to come online
@@ -67,7 +70,7 @@ export function startDispatchWorker(): { stop: () => Promise<void> } {
     } finally {
       sweeping = false;
     }
-  }, SWEEP_INTERVAL_MS);
+  }, env.DISPATCH_SWEEP_MS);
   sweepTimer.unref();
 
   return {

@@ -18,6 +18,10 @@ const envSchema = z.object({
     .transform((v) => v === "true"),
   GEMINI_API_KEY: z.string().optional(),
   RATE_LIMIT_MAX_PER_MIN: z.coerce.number().int().positive().default(600),
+  DISPATCH_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(6),
+  DISPATCH_BRPOP_TIMEOUT_SEC: z.coerce.number().int().min(1).max(60).default(2),
+  DISPATCH_REAPER_MS: z.coerce.number().int().min(500).max(60000).default(1500),
+  DISPATCH_SWEEP_MS: z.coerce.number().int().min(1000).max(300000).default(4000),
 });
 
 const parsed = envSchema.safeParse(process.env);
