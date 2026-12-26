@@ -144,3 +144,18 @@ paths:
           description: Capacity exceeded, already assigned, or not pending
         '410':
           description: Offer expired
+  /api/orders/{id}/track:
+    get:
+      summary: Subscribe to realtime order tracking & ETA updates (SSE)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: text/event-stream with snapshot, status.updated, order.assigned, location.updated

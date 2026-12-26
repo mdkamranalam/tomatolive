@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { pool } from './db/pool.js';
 import { redis } from './db/redis.js';
 import { startDispatchWorker } from './modules/dispatch/worker.js';
+import { orderEventHub } from './modules/tracking/pubsub.js';
 
 const app = createApp();
 const dispatchWorker = startDispatchWorker();
@@ -34,7 +35,7 @@ async function shutdown(signal: string) {
   server.close(async () => {
     try {
       await dispatchWorker.stop();
-      await Promise.allSettled([redis.quit(), pool.end()]);
+      await Promise.allSettled([orderEventHub.close(), redis.quit(), pool.end()]);
     } finally {
       clearTimeout(forceExit);
       process.exit(0);
