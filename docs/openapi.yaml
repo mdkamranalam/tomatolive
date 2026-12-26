@@ -1,0 +1,18 @@
+openapi: 3.0.3
+info:
+  title: Tomato Live API
+  version: 1.0.0
+  description: Order dispatch and live tracking backend
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+  /api/eval/actors:
+    post:
+      summary: Create test riders, restaurants, and customers (env-gated)
+      responses:
+        '201':
+          description: Created actors with JWTs
