@@ -5,37 +5,42 @@ import {
   sweepUnassignedReadyOrders,
 } from "./dispatch.service.js";
 
+const WORKER_CONCURRENCY = 6;
 const REAPER_INTERVAL_MS = 1500;
 const SWEEP_INTERVAL_MS = 4000;
 
 export function startDispatchWorker(): { stop: () => Promise<void> } {
-  const queueClient = createRedisClient();
+  const queueClients = Array.from({ length: WORKER_CONCURRENCY }, () => createRedisClient());
   let stopped = false;
   let reaping = false;
   let sweeping = false;
 
-  queueClient.on("error", (err: Error) => {
-    if (!stopped) {
-      console.error("Dispatch queue Redis error:", err.message || err);
-    }
-  });
+  for (const client of queueClients) {
+    client.on("error", (err: Error) => {
+      if (!stopped) {
+        console.error("Dispatch queue Redis error:", err.message || err);
+      }
+    });
+  }
 
-  // Async BRPOP loop — completely outside HTTP request lifecycle
-  const loopPromise = (async () => {
-    while (!stopped) {
-      try {
-        const result = await queueClient.brpop("dispatch:queue", 2);
-        if (!result) continue;
-        const orderId = result[1];
-        await dispatchOrder(orderId);
-      } catch (err) {
-        if (!stopped) {
-          console.error("Dispatch worker error:", err);
-          await new Promise((r) => setTimeout(r, 500));
+  // Parallel BRPOP loops — completely outside HTTP request lifecycle
+  const loopPromises = queueClients.map((queueClient) =>
+    (async () => {
+      while (!stopped) {
+        try {
+          const result = await queueClient.brpop("dispatch:queue", 2);
+          if (!result) continue;
+          const orderId = result[1];
+          await dispatchOrder(orderId);
+        } catch (err) {
+          if (!stopped) {
+            console.error("Dispatch worker error:", err);
+            await new Promise((r) => setTimeout(r, 500));
+          }
         }
       }
-    }
-  })();
+    })(),
+  );
 
   // 30s offer timeout reaper
   const reaperTimer = setInterval(async () => {
@@ -70,12 +75,14 @@ export function startDispatchWorker(): { stop: () => Promise<void> } {
       stopped = true;
       clearInterval(reaperTimer);
       clearInterval(sweepTimer);
-      try {
-        queueClient.disconnect();
-      } catch {
-        // ignore
+      for (const client of queueClients) {
+        try {
+          client.disconnect();
+        } catch {
+          // ignore
+        }
       }
-      await loopPromise.catch(() => {});
+      await Promise.allSettled(loopPromises);
     },
   };
 }

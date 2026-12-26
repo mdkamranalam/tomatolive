@@ -2,6 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireRole, type AuthUser } from "../../core/auth.js";
 import { AppError } from "../../core/errors.js";
+import { rateLimit } from "../../core/rate-limit.js";
+import { env } from "../../config/env.js";
 import { pool, withTx } from "../../db/pool.js";
 import { redis } from "../../db/redis.js";
 import {
@@ -12,6 +14,12 @@ import {
 } from "./state-machine.js";
 
 export const ordersRouter = Router();
+
+// Key rate limits per authenticated user (runs AFTER requireAuth)
+const ordersRateLimit = rateLimit({
+  keyPrefix: "orders",
+  maxRequests: env.RATE_LIMIT_MAX_PER_MIN,
+});
 
 interface OrderRow {
   id: string;
@@ -93,6 +101,7 @@ function parseOrderId(rawId: string | string[] | undefined): string {
 ordersRouter.post(
   "/",
   requireAuth,
+  ordersRateLimit,
   requireRole("customer", "admin"),
   async (req, res, next) => {
     try {
@@ -162,7 +171,7 @@ ordersRouter.post(
 );
 
 // GET /api/orders/:id
-ordersRouter.get("/:id", requireAuth, async (req, res, next) => {
+ordersRouter.get("/:id", requireAuth, ordersRateLimit, async (req, res, next) => {
   try {
     const orderId = parseOrderId(req.params.id);
     const result = await pool.query<OrderRow>(
@@ -182,7 +191,7 @@ ordersRouter.get("/:id", requireAuth, async (req, res, next) => {
 });
 
 // POST /api/orders/:id/status
-ordersRouter.post("/:id/status", requireAuth, async (req, res, next) => {
+ordersRouter.post("/:id/status", requireAuth, ordersRateLimit, async (req, res, next) => {
   try {
     const orderId = parseOrderId(req.params.id);
     const { status: nextStatus } = updateStatusSchema.parse(req.body);

@@ -11,6 +11,7 @@ import { evalRouter } from './modules/eval/eval.routes.js';
 import { ordersRouter } from './modules/orders/orders.routes.js';
 import { paymentsRouter } from './modules/payments/payments.routes.js';
 import { ridersRouter } from './modules/riders/riders.routes.js';
+import { supportRouter } from './modules/support/support.routes.js';
 import { trackingRouter } from './modules/tracking/tracking.routes.js';
 
 export function createApp() {
@@ -69,6 +70,7 @@ export function createApp() {
   app.use('/api/orders', trackingRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api/riders', ridersRouter);
+  app.use('/api/support', supportRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

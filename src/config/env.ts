@@ -16,6 +16,8 @@ const envSchema = z.object({
     .string()
     .default("false")
     .transform((v) => v === "true"),
+  GEMINI_API_KEY: z.string().optional(),
+  RATE_LIMIT_MAX_PER_MIN: z.coerce.number().int().positive().default(600),
 });
 
 const parsed = envSchema.safeParse(process.env);
