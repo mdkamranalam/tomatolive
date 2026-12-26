@@ -10,15 +10,34 @@ const server = app.listen(env.PORT, () => {
   console.log(`OpenAPI docs: http://localhost:${env.PORT}/docs`);
 });
 
-// Graceful shutdown — closes HTTP, Redis, and Postgres cleanly
-async function shutdown() {
-  console.log('Shutting down...');
-  server.close(async () => {
-    await redis.quit();
-    await pool.end();
+server.on('error', (err) => {
+  console.error('HTTP server error:', err);
+  process.exit(1);
+});
+
+// Graceful shutdown — closes keep-alive sockets so restarts never hang
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}, shutting down...`);
+
+  const forceExit = setTimeout(() => {
+    console.error('Forced exit after timeout');
     process.exit(0);
+  }, 2000);
+  forceExit.unref();
+
+  server.closeAllConnections?.();
+  server.close(async () => {
+    try {
+      await Promise.allSettled([redis.quit(), pool.end()]);
+    } finally {
+      clearTimeout(forceExit);
+      process.exit(0);
+    }
   });
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

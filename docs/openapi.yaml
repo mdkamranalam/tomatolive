@@ -3,6 +3,12 @@ info:
   title: Tomato Live API
   version: 1.0.0
   description: Order dispatch and live tracking backend
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
 paths:
   /health:
     get:
@@ -16,3 +22,55 @@ paths:
       responses:
         '201':
           description: Created actors with JWTs
+  /api/orders:
+    post:
+      summary: Create a new order (idempotent via Idempotency-Key header)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Order created
+        '200':
+          description: Existing order returned (idempotent replay)
+  /api/orders/{id}:
+    get:
+      summary: Get an order by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Order details
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+  /api/orders/{id}/status:
+    post:
+      summary: Transition order status following the state machine
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Status updated
+        '409':
+          description: Illegal transition or payment/rider precondition failed

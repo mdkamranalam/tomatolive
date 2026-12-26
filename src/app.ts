@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './core/errors.js';
 import { pool } from './db/pool.js';
 import { redis } from './db/redis.js';
 import { evalRouter } from './modules/eval/eval.routes.js';
+import { ordersRouter } from './modules/orders/orders.routes.js';
 
 export function createApp() {
   const app = express();
@@ -24,19 +25,44 @@ export function createApp() {
   const openApiDoc = YAML.parse(fs.readFileSync(openApiPath, 'utf8'));
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDoc));
 
-  // Health check verifies both Postgres and Redis
+  // Health check verifies both Postgres and Redis (with bounded timeouts)
   app.get('/health', async (_req, res) => {
+    const withTimeout = <T,>(promise: Promise<T>, label: string, ms = 2500): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<T>((_, reject) =>
+          setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms),
+        ),
+      ]);
+
+    const checks: { postgres: string; redis: string } = {
+      postgres: 'down',
+      redis: 'down',
+    };
+
     try {
-      await pool.query('SELECT 1');
-      await redis.ping();
-      res.json({ status: 'ok', postgres: 'up', redis: 'up' });
+      await withTimeout(pool.query('SELECT 1'), 'postgres');
+      checks.postgres = 'up';
     } catch (err) {
-      console.error('Health check failed:', err);
-      res.status(503).json({ status: 'degraded' });
+      console.error('Health check postgres failed:', err);
     }
+
+    try {
+      await withTimeout(redis.ping(), 'redis');
+      checks.redis = 'up';
+    } catch (err) {
+      console.error('Health check redis failed:', err);
+    }
+
+    const healthy = checks.postgres === 'up' && checks.redis === 'up';
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? 'ok' : 'degraded',
+      ...checks,
+    });
   });
 
   app.use('/api/eval', evalRouter);
+  app.use('/api/orders', ordersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
