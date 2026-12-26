@@ -2,8 +2,10 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { pool } from './db/pool.js';
 import { redis } from './db/redis.js';
+import { startDispatchWorker } from './modules/dispatch/worker.js';
 
 const app = createApp();
+const dispatchWorker = startDispatchWorker();
 
 const server = app.listen(env.PORT, () => {
   console.log(`Tomato Live listening on http://localhost:${env.PORT}`);
@@ -31,6 +33,7 @@ async function shutdown(signal: string) {
   server.closeAllConnections?.();
   server.close(async () => {
     try {
+      await dispatchWorker.stop();
       await Promise.allSettled([redis.quit(), pool.end()]);
     } finally {
       clearTimeout(forceExit);

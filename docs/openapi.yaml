@@ -89,3 +89,58 @@ paths:
           description: Processed or idempotent duplicate ignored
         '401':
           description: Missing, invalid, or expired signature
+  /api/riders/{id}/location:
+    post:
+      summary: Ingest rider GPS ping (Redis GEO + 60s alive TTL)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Location updated
+  /api/riders/{id}/offers:
+    get:
+      summary: List active pending dispatch offers for a rider
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Active offers
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      summary: Atomically accept a dispatch offer (zero double-assignment)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: offerId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Offer accepted and order assigned
+        '409':
+          description: Capacity exceeded, already assigned, or not pending
+        '410':
+          description: Offer expired

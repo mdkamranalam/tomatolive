@@ -10,6 +10,7 @@ import { redis } from './db/redis.js';
 import { evalRouter } from './modules/eval/eval.routes.js';
 import { ordersRouter } from './modules/orders/orders.routes.js';
 import { paymentsRouter } from './modules/payments/payments.routes.js';
+import { ridersRouter } from './modules/riders/riders.routes.js';
 
 export function createApp() {
   const app = express();
@@ -65,6 +66,7 @@ export function createApp() {
 
   app.use('/api/eval', evalRouter);
   app.use('/api/orders', ordersRouter);
+  app.use('/api/riders', ridersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

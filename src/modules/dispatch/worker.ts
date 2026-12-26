@@ -1,0 +1,81 @@
+import { createRedisClient } from "../../db/redis.js";
+import {
+  dispatchOrder,
+  expireAndRequeueOffers,
+  sweepUnassignedReadyOrders,
+} from "./dispatch.service.js";
+
+const REAPER_INTERVAL_MS = 1500;
+const SWEEP_INTERVAL_MS = 4000;
+
+export function startDispatchWorker(): { stop: () => Promise<void> } {
+  const queueClient = createRedisClient();
+  let stopped = false;
+  let reaping = false;
+  let sweeping = false;
+
+  queueClient.on("error", (err: Error) => {
+    if (!stopped) {
+      console.error("Dispatch queue Redis error:", err.message || err);
+    }
+  });
+
+  // Async BRPOP loop — completely outside HTTP request lifecycle
+  const loopPromise = (async () => {
+    while (!stopped) {
+      try {
+        const result = await queueClient.brpop("dispatch:queue", 2);
+        if (!result) continue;
+        const orderId = result[1];
+        await dispatchOrder(orderId);
+      } catch (err) {
+        if (!stopped) {
+          console.error("Dispatch worker error:", err);
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+    }
+  })();
+
+  // 30s offer timeout reaper
+  const reaperTimer = setInterval(async () => {
+    if (stopped || reaping) return;
+    reaping = true;
+    try {
+      await expireAndRequeueOffers();
+    } catch (err) {
+      console.error("Offer reaper error:", err);
+    } finally {
+      reaping = false;
+    }
+  }, REAPER_INTERVAL_MS);
+  reaperTimer.unref();
+
+  // Safety sweep for unassigned READY orders waiting for a rider to come online
+  const sweepTimer = setInterval(async () => {
+    if (stopped || sweeping) return;
+    sweeping = true;
+    try {
+      await sweepUnassignedReadyOrders();
+    } catch (err) {
+      console.error("Dispatch sweep error:", err);
+    } finally {
+      sweeping = false;
+    }
+  }, SWEEP_INTERVAL_MS);
+  sweepTimer.unref();
+
+  return {
+    async stop() {
+      stopped = true;
+      clearInterval(reaperTimer);
+      clearInterval(sweepTimer);
+      try {
+        queueClient.disconnect();
+      } catch {
+        // ignore
+      }
+      await loopPromise.catch(() => {});
+    },
+  };
+}
